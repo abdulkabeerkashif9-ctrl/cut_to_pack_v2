@@ -24,6 +24,9 @@ doc_events = {
         "after_insert": "cut_to_pack_v2.cut_to_pack.overrides.create_batch_in_purchase_receipt.create_batches_for_greige_lot",
         "on_submit": "cut_to_pack_v2.cut_to_pack.overrides.update_batch_yarn_mill.on_submit"
     },
+    "Sales Order": {
+        "validate": "cut_to_pack_v2.cut_to_pack.overrides.generate_items_from_size_range.sync_header_article",
+    },
 }
 doctype_js = {
     "Sales Order" : "public/js/sales_order.js",

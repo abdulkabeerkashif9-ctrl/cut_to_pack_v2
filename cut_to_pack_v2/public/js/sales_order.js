@@ -1,18 +1,4 @@
 frappe.ui.form.on('Sales Order', {
-    // ── Field triggers ────────────────────────────────────────────────────────
-	custom_article_no(frm) {
-		trigger_size_range_generation(frm);
-	},
- 
-	custom_size_range_template(frm) {
-		trigger_size_range_generation(frm);
-	},
- 
-	// ── Reset tracker on form load / new doc ─────────────────────────────────
-	setup(frm) {
-		frm._generated_pairs = new Set();
-	},
- 
 
 refresh(frm) {
     frm.set_query("custom_article_no", function() {
@@ -22,7 +8,14 @@ refresh(frm) {
         ]
     };
     });
-    
+
+    // ── Select Articles (multi-article order lines) ─────────────────────
+    if (frm.doc.docstatus === 0) {
+        frm.add_custom_button(__('Select Articles'), function() {
+            open_select_articles_dialog(frm);
+        });
+    }
+
 
     // ── Material Requests group ──────────────────────────────────────────
     if (parseInt(frm.doc.custom_procure_ready_fabric) === 0) {
@@ -515,80 +508,118 @@ function call_create_other_accessories_mr(frm, schedule_date) {
 
 
 
-// ── Core function ─────────────────────────────────────────────────────────────
-function trigger_size_range_generation(frm) {
-	const article  = frm.doc.custom_article_no;
-	const template = frm.doc.custom_size_range_template;
- 
-	// Both fields must be filled
-	if (!article || !template) return;
- 
-	// Duplicate guard — same combination already generated this session
-	const pair_key = `${article}||${template}`;
-	if (!frm._generated_pairs) frm._generated_pairs = new Set();
- 
-	if (frm._generated_pairs.has(pair_key)) {
-		frappe.show_alert({
-			message : __("Rows for this Article + Template combination are already added."),
-			indicator: "orange",
-		}, 4);
-		return;
-	}
- 
-	// Call whitelisted Python method
-	frappe.call({
-		method: "cut_to_pack_v2.cut_to_pack.overrides.generate_items_from_size_range.generate_items_from_size_range",
-		args: {
-			sales_order : frm.doc.name,
-			article     : article,
-			template    : template,
-		},
-		freeze        : true,
-		freeze_message: __("Fetching sizes…"),
-		callback(r) {
-			if (!r || !r.message) return;
- 
-			const { rows, message } = r.message;
- 
-			if (!rows || !rows.length) {
-				frappe.msgprint({
-					title    : __("No Rows Returned"),
-					message  : __("The Size Range Template returned no sizes."),
-					indicator: "orange",
-				});
+// ── Select Articles dialog ────────────────────────────────────────────────────
+/**
+ * Lets the user pick several Article + Size Range Template pairs at once.
+ * One Sales Order Item row is added per size in each template, with the
+ * template saved on the row (custom_size_range_template). Article + size
+ * combinations already on the order are skipped, so it is safe to run again.
+ */
+function open_select_articles_dialog(frm) {
+	const dialog = new frappe.ui.Dialog({
+		title : __("Select Articles"),
+		size  : "large",
+		fields: [
+			{
+				fieldname  : "articles",
+				fieldtype  : "Table",
+				label      : __("Articles"),
+				cannot_add_rows: false,
+				in_place_edit  : true,
+				reqd       : 1,
+				data       : [{}],
+				fields     : [
+					{
+						fieldname    : "article",
+						fieldtype    : "Link",
+						label        : __("Article"),
+						options      : "Item",
+						in_list_view : 1,
+						reqd         : 1,
+						columns      : 5,
+						get_query    : () => ({ filters: [["item_group", "=", "Products"]] }),
+					},
+					{
+						fieldname    : "size_range_template",
+						fieldtype    : "Link",
+						label        : __("Size Range Template"),
+						options      : "Size Range Template",
+						in_list_view : 1,
+						reqd         : 1,
+						columns      : 5,
+					},
+				],
+			},
+		],
+		primary_action_label: __("Add Rows"),
+		primary_action(values) {
+			const selections = (values.articles || [])
+				.filter(r => r.article || r.size_range_template)
+				.map(r => ({ article: r.article, size_range_template: r.size_range_template }));
+
+			if (!selections.length) {
+				frappe.msgprint(__("Please add at least one Article."));
 				return;
 			}
- 
-			// Remove fully empty rows (default blank row Frappe adds on load)
-			purge_empty_rows(frm);
- 
-			// Append each size row into items child table
-			rows.forEach(row => {
-				const child = frm.add_child("items");
-				frappe.model.set_value(child.doctype, child.name, {
-					item_code   : row.item_code,
-					custom_size : row.custom_size,
-                    custom_color: row.custom_color,
-					uom         : row.uom,
-					qty         : row.qty,
-				});
-                frappe.db.get_value("Item", row.item_code, "custom_style", (item_data) => {
-                    if (!item_data) return;
-                    frappe.model.set_value(child.doctype, child.name, "custom_style", item_data.custom_style);
-                });
+			if (selections.some(r => !r.article || !r.size_range_template)) {
+				frappe.msgprint(__("Every row needs both an Article and a Size Range Template."));
+				return;
+			}
+
+			frappe.call({
+				method: "cut_to_pack_v2.cut_to_pack.overrides.generate_items_from_size_range.get_rows_for_articles",
+				args  : { selections },
+				freeze        : true,
+				freeze_message: __("Fetching sizes…"),
+				callback(r) {
+					const rows = (r && r.message) || [];
+					const added = append_article_rows(frm, rows);
+					dialog.hide();
+
+					const skipped = rows.length - added;
+					let message = __("{0} row(s) added.", [added]);
+					if (skipped) {
+						message += " " + __("{0} already on this order, skipped.", [skipped]);
+					}
+					frappe.show_alert({ message, indicator: added ? "green" : "orange" }, 5);
+				},
 			});
- 
-			frm.refresh_field("items");
- 
-			// Mark this combination as generated so it won't duplicate
-			frm._generated_pairs.add(pair_key);
- 
-			frappe.show_alert({
-				message  : message,
-				indicator: "green",
-			}, 5);
 		},
 	});
+
+	dialog.show();
+}
+
+
+function append_article_rows(frm, rows) {
+	purge_empty_rows(frm);
+
+	// Article + size pairs already on the order
+	const existing = new Set(
+		(frm.doc.items || []).map(row => `${row.item_code}||${row.custom_size || ""}`)
+	);
+
+	let added = 0;
+	rows.forEach(row => {
+		const key = `${row.item_code}||${row.custom_size || ""}`;
+		if (existing.has(key)) return;
+		existing.add(key);
+
+		const child = frm.add_child("items");
+		frappe.model.set_value(child.doctype, child.name, {
+			item_code                  : row.item_code,
+			custom_size                : row.custom_size,
+			custom_color               : row.custom_color,
+			custom_style               : row.custom_style,
+			custom_size_range_template : row.custom_size_range_template,
+			uom                        : row.uom,
+			qty                        : row.qty,
+		});
+		added++;
+	});
+
+	frm.refresh_field("items");
+	return added;
 }
  
  
