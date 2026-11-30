@@ -8,7 +8,7 @@ repos:
     rev: v5.0.0
     hooks:
       - id: trailing-whitespace
-        files: "cut_to_pack.*"
+        files: "cut_to_pack_v2.*"
         exclude: ".*json$|.*txt$|.*csv|.*md|.*svg"
       - id: check-merge-conflict
       - id: check-ast
@@ -38,11 +38,11 @@ repos:
         # Ignore any files that might contain jinja / bundles
         exclude: |
             (?x)^(
-                cut_to_pack/public/dist/.*|
+                cut_to_pack_v2/public/dist/.*|
                 .*node_modules.*|
                 .*boilerplate.*|
-                cut_to_pack/templates/includes/.*|
-                cut_to_pack/public/js/lib/.*
+                cut_to_pack_v2/templates/includes/.*|
+                cut_to_pack_v2/public/js/lib/.*
             )$
 
 
@@ -55,12 +55,12 @@ repos:
         # Ignore any files that might contain jinja / bundles
         exclude: |
             (?x)^(
-                cut_to_pack/public/dist/.*|
+                cut_to_pack_v2/public/dist/.*|
                 cypress/.*|
                 .*node_modules.*|
                 .*boilerplate.*|
-                cut_to_pack/templates/includes/.*|
-                cut_to_pack/public/js/lib/.*
+                cut_to_pack_v2/templates/includes/.*|
+                cut_to_pack_v2/public/js/lib/.*
             )$
 
 ci:

@@ -1,5 +1,5 @@
 [project]
-name = "cut_to_pack"
+name = "cut_to_pack_v2"
 authors = [
     { name = "Safdar Ali", email = "safdar211@gmail.com"}
 ]
