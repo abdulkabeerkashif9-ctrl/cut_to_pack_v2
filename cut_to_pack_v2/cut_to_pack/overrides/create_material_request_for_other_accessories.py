@@ -52,6 +52,7 @@ def create_material_request_for_other_accessories(sales_order, schedule_date):
     size_sensitive_items = []   # flat list                 — size-sensitive
 
     # ── 3. Loop through SO items ─────────────────────────────────────────────
+    masters = set()
     for item in so.items:
         article_no = item.item_code
         so_qty     = flt(item.qty)
@@ -83,6 +84,8 @@ def create_material_request_for_other_accessories(sales_order, schedule_date):
             )
 
         # ── 5. Fetch Job Costing Accessory child rows ────────────────────────
+        masters.add(master)
+
         accessory_items = frappe.get_all(
             "Other Job Costing Accessory",
             filters={"parent": master},
@@ -108,6 +111,7 @@ def create_material_request_for_other_accessories(sales_order, schedule_date):
             if flt(acc.size_sensitive) == 1:
                 # size_sensitive checked — NO grouping, keep as individual row
                 size_sensitive_items.append({
+                    "article_no": article_no,
                     "item_code": acc.item_code,
                     "qty":       total_qty,
                     "custom_size": custom_size,
@@ -115,10 +119,8 @@ def create_material_request_for_other_accessories(sales_order, schedule_date):
                 })
             else:
                 # size_sensitive unchecked — GROUP by item_code
-                if acc.item_code in grouped_items:
-                    grouped_items[acc.item_code] += total_qty
-                else:
-                    grouped_items[acc.item_code]  = total_qty
+                key = (article_no, acc.item_code)
+                grouped_items[key] = grouped_items.get(key, 0) + total_qty
 
     # ── 7. Validate we have something to request ─────────────────────────────
     if not grouped_items and not size_sensitive_items:
@@ -143,13 +145,14 @@ def create_material_request_for_other_accessories(sales_order, schedule_date):
     mr.custom_article_no = so.custom_article_no
     mr.custom_style = so.custom_style
     mr.custom_product = so.custom_product
-    mr.custom_inquiry_cost_sheet_garment = master
+    mr.custom_inquiry_cost_sheet_garment = next(iter(masters)) if len(masters) == 1 else None
       # remove if field does not exist
 
     # Grouped rows (size_sensitive = 0)
-    for item_code, qty in grouped_items.items():
+    for (article_no, item_code), qty in grouped_items.items():
         mr.append("items", {
             "item_code":     item_code,
+            "custom_article_no": article_no,
             "qty":           round(float(qty)),
             "schedule_date": schedule_date,
             "uom":           frappe.db.get_value("Item", item_code, "stock_uom"),
@@ -163,6 +166,7 @@ def create_material_request_for_other_accessories(sales_order, schedule_date):
     for acc in size_sensitive_items:
         mr.append("items", {
             "item_code":     acc["item_code"],
+            "custom_article_no": acc["article_no"],
             "qty":           round(float(acc["qty"])),
             "custom_size":   acc["custom_size"],
             "custom_ean":    acc["custom_ean"],

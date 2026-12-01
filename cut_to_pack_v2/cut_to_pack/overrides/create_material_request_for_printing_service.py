@@ -40,6 +40,7 @@ def create_material_request_for_printing_service(sales_order, schedule_date):
     # Group by (fabric_item_code, color) — composite key for color-wise rows
     grouped_items = {}  # key: (fabric_item_code, color), value: total_qty
 
+    masters = set()
     for item in so.items:
         article_no = item.item_code
         so_qty = flt(item.custom_ab_qty)
@@ -60,6 +61,8 @@ def create_material_request_for_printing_service(sales_order, schedule_date):
                   "Article: <b>{0}</b> and Buyer: <b>{1}</b>.").format(article_no, customer)
             )
 
+        masters.add(master)
+
         fabric_items = frappe.get_all(
             "Fabric Calculations",
             filters={"parent": master},
@@ -73,7 +76,7 @@ def create_material_request_for_printing_service(sales_order, schedule_date):
             continue
 
         for fabric in fabric_items:
-            key = (fabric.item_code, fabric.color or "")
+            key = (article_no, fabric.item_code, fabric.color or "")
             qty = flt(fabric.total_body_gross) * so_qty
             grouped_items[key] = grouped_items.get(key, 0) + qty
 
@@ -98,12 +101,13 @@ def create_material_request_for_printing_service(sales_order, schedule_date):
     mr.custom_article_no = so.custom_article_no
     mr.custom_style = so.custom_style
     mr.custom_product = so.custom_product
-    mr.custom_inquiry_cost_sheet_garment = master
+    mr.custom_inquiry_cost_sheet_garment = next(iter(masters)) if len(masters) == 1 else None
 
-    for (fabric_item_code, color), qty in grouped_items.items():
+    for (article_no, fabric_item_code, color), qty in grouped_items.items():
         deducted_qty = flt(qty) * (1 - deduction_pct / 100)
         mr.append("items", {
             "item_code": "Printing Services",
+            "custom_article_no": article_no,
             "custom_fabric_item": fabric_item_code,
             "custom_color": color,           # store color on child row
             "qty": round(float(deducted_qty)),

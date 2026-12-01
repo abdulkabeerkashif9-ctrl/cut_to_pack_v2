@@ -7,6 +7,7 @@
  "engine": "InnoDB",
  "field_order": [
   "item_code",
+  "article",
   "item_name",
   "yarn_item",
   "ratio",
@@ -34,6 +35,14 @@
    "label": "Fabric Item",
    "options": "Item",
    "reqd": 1
+  },
+  {
+   "fieldname": "article",
+   "fieldtype": "Link",
+   "in_list_view": 0,
+   "label": "Article",
+   "options": "Item",
+   "read_only": 1
   },
   {
    "columns": 3,
@@ -164,7 +173,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-07-08 16:11:44.590888",
+ "modified": "2026-12-01 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Cut To Pack",
  "name": "Yarn Detail PO",

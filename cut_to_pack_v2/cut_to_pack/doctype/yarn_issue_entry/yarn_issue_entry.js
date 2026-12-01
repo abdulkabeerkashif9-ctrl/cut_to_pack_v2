@@ -37,6 +37,7 @@ frappe.ui.form.on("Yarn Issue Entry", {
 						const row = frm.add_child("yarn_issue_entry_item");
 						row.fabric_item = item.service_item;
 						row.color = item.color;
+						row.article = item.article;
 						row.service_item = "";
 						row.dyed_fabric = item.dyed_fabric;
 						row.qty = item.qty;
@@ -71,7 +72,8 @@ function validate_issued_qty(frm, cdt, cdn) {
 		args: {
 			purchase_order: frm.doc.purchase_order_no,
 			fabric_item: row.fabric_item,
-			color: row.color
+			color: row.color,
+			article: row.article || ""
 		},
 		callback(r) {
 			let available_qty = flt(r.message);
@@ -82,7 +84,8 @@ function validate_issued_qty(frm, cdt, cdn) {
 				if (
 					d.name !== cdn &&
 					d.fabric_item === row.fabric_item &&
-					d.color === row.color
+					d.color === row.color &&
+					(d.article || "") === (row.article || "")
 				) {
 					available_qty -= flt(d.qty);
 				}

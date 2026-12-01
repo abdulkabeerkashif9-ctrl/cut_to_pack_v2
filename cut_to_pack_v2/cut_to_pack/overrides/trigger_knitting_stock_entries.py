@@ -57,6 +57,8 @@ def trigger_knitting_stock_entries(purchase_receipt):
             rm for rm in doc.custom_raw_material_consumption
             if rm.item_code == fg_row.custom_fabric_item
             and rm.part == fg_row.custom_part
+            and (not fg_row.get("custom_article_no") or not rm.get("article")
+                 or rm.article == fg_row.custom_article_no)
         ]
 
         if not raw_materials:

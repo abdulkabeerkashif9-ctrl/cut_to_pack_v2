@@ -37,6 +37,7 @@ def create_material_request_for_ready_fabric(sales_order, schedule_date):
     grouped_items = {}
     total_ab_qty = sum(flt(row.custom_ab_qty) for row in so.items) or 0
 
+    masters = set()
     for item in so.items:
         article_no = item.item_code
         so_qty     = flt(item.custom_ab_qty)
@@ -58,6 +59,8 @@ def create_material_request_for_ready_fabric(sales_order, schedule_date):
                 f"Article: <b>{article_no}</b> and Buyer: <b>{customer}</b>."
             )
 
+        masters.add(master)
+
         fabric_items = frappe.get_all(
             "Fabric Calculations",
             filters={"parent": master},
@@ -76,7 +79,7 @@ def create_material_request_for_ready_fabric(sales_order, schedule_date):
             fabric_item_code = fabric.item_code
             part = fabric.part
             color = fabric.color
-            key = (fabric_item_code, part, color)
+            key = (article_no, fabric_item_code, part, color)
             total_qty        = flt(fabric.total_body_gross) * so_qty
             grouped_items[key] = grouped_items.get(key, 0) + total_qty
 
@@ -103,13 +106,14 @@ def create_material_request_for_ready_fabric(sales_order, schedule_date):
     mr.custom_article_no = so.custom_article_no
     mr.custom_style = so.custom_style
     mr.custom_product = so.custom_product
-    mr.custom_inquiry_cost_sheet_garment = master
+    mr.custom_inquiry_cost_sheet_garment = next(iter(masters)) if len(masters) == 1 else None
     
 
-    for (fabric_item_code, part, color), qty in grouped_items.items():
+    for (article_no, fabric_item_code, part, color), qty in grouped_items.items():
         mr.append("items", {
             "item_code"          : fabric_item_code,  # hardcoded service item    # from Job Costing Fabric.item_code
-            "custom_part"        : part, 
+            "custom_article_no"  : article_no,
+            "custom_part"        : part,
             "custom_color"       : color,                # from Job Costing Fabric.color        
             "qty"                : round(float(qty)-(float(qty)*(settings.knitting_deduction_percentage/100)),2),
             "schedule_date"      : schedule,

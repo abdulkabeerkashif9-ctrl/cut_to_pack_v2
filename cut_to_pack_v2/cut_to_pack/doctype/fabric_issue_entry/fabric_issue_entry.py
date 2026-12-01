@@ -26,7 +26,7 @@ class FabricIssueEntry(Document):
 		# fabric item in this document can't collectively over-issue it
 		issued_in_doc = {}
 		for item in self.fabric_issue_entry_item:
-			po_item = get_matching_po_item(self.purchase_order_no, item.fabric_item, item.color)
+			po_item = get_matching_po_item(self.purchase_order_no, item.fabric_item, item.color, item.get("article"))
 			if not po_item:
 				continue
 
@@ -45,7 +45,7 @@ class FabricIssueEntry(Document):
 	def update_purchase_order_issued_qty(self, multiplier):
 		po_item_qty = {}
 		for item in self.fabric_issue_entry_item:
-			po_item = get_matching_po_item(self.purchase_order_no, item.fabric_item, item.color)
+			po_item = get_matching_po_item(self.purchase_order_no, item.fabric_item, item.color, item.get("article"))
 			if not po_item:
 				continue
 			po_item_qty[po_item.name] = po_item_qty.get(po_item.name, 0) + flt(item.qty)
@@ -92,7 +92,7 @@ class FabricIssueEntry(Document):
 		))
 
 
-def get_matching_po_item(purchase_order, fabric_item, color=None):
+def get_matching_po_item(purchase_order, fabric_item, color=None, article=None):
 	"""Find the Purchase Order Item row matching a Fabric Issue Entry Item's fabric_item + color.
 
 	Treats None/empty color as equivalent so rows with an unset custom_color
@@ -104,8 +104,14 @@ def get_matching_po_item(purchase_order, fabric_item, color=None):
 	po_items = frappe.get_all(
 		"Purchase Order Item",
 		filters={"parent": purchase_order, "custom_fabric_item": fabric_item},
-		fields=["name", "qty", "custom_issued_qty", "custom_color"],
+		fields=["name", "qty", "custom_issued_qty", "custom_color", "custom_article_no"],
 	)
+
+	# a combined (multi-article) PO can hold the same fabric + color once per article
+	if article:
+		same_article = [row for row in po_items if cstr(row.custom_article_no) == cstr(article)]
+		if same_article:
+			po_items = same_article
 
 	if not po_items:
 		return None
@@ -126,12 +132,12 @@ def get_matching_po_item(purchase_order, fabric_item, color=None):
 
 
 @frappe.whitelist()
-def get_available_qty(purchase_order, fabric_item, color):
+def get_available_qty(purchase_order, fabric_item, color, article=None):
 	"""Available qty (Purchase Order Item.qty - custom_issued_qty) for client-side validation."""
 	if not frappe.has_permission("Purchase Order", "read", purchase_order):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 
-	po_item = get_matching_po_item(purchase_order, fabric_item, color)
+	po_item = get_matching_po_item(purchase_order, fabric_item, color, article)
 	if not po_item:
 		return 0
 
@@ -158,6 +164,7 @@ def get_details_from_purchase_order(purchase_order):
 		items.append({
 			"fabric_item": row.custom_fabric_item,
 			"color": row.custom_color,
+			"article": row.custom_article_no if row.custom_article_no and frappe.db.exists("Article", row.custom_article_no) else "",
 			"service_item": row.item_code,
 			"dyed_fabric": dyed_fabric,
 			"qty": qty

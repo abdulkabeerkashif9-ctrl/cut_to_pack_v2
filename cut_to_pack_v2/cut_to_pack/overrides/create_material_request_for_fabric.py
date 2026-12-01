@@ -34,6 +34,7 @@ def create_material_request_for_fabric(sales_order,schedule_date):
 
     grouped_items = {}  # { yarn_item: total_qty }
 
+    masters = set()
     for item in so.items:
         article_no = item.item_code
         so_qty     = flt(item.custom_ab_qty)
@@ -57,6 +58,8 @@ def create_material_request_for_fabric(sales_order,schedule_date):
             )
 
         # Fetch Job Costing Fabric child table
+        masters.add(master)
+
         fabric_items = frappe.get_all(
             "Job Costing Fabric",
             filters={"parent": master},
@@ -72,13 +75,10 @@ def create_material_request_for_fabric(sales_order,schedule_date):
 
         # Multiply qty and group by yarn_item
         for fabric in fabric_items:
-            yarn_item  = fabric.yarn_item
+            key        = (article_no, fabric.yarn_item)
             total_qty  = flt(fabric.yarn_qty) * so_qty
 
-            if yarn_item in grouped_items:
-                grouped_items[yarn_item] += total_qty
-            else:
-                grouped_items[yarn_item]  = total_qty
+            grouped_items[key] = grouped_items.get(key, 0) + total_qty
 
     if not grouped_items:
         frappe.throw("No fabric items found to create Material Request.")
@@ -98,11 +98,12 @@ def create_material_request_for_fabric(sales_order,schedule_date):
     mr.custom_article_no = so.custom_article_no
     mr.custom_style = so.custom_style
     mr.custom_product = so.custom_product
-    mr.custom_inquiry_cost_sheet_garment = master
+    mr.custom_inquiry_cost_sheet_garment = next(iter(masters)) if len(masters) == 1 else None
 
-    for yarn_item, yarn_qty in grouped_items.items():
+    for (article_no, yarn_item), yarn_qty in grouped_items.items():
         mr.append("items", {
             "item_code"  : yarn_item,
+            "custom_article_no": article_no,
             "qty"        : round(float(yarn_qty)  * 2.2046),
             "schedule_date" : schedule_date or frappe.utils.today(),
             "uom"        : frappe.db.get_value("Item", yarn_item, "stock_uom"),

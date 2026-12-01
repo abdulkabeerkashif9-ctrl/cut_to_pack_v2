@@ -13,6 +13,7 @@ def update_raw_material_consumption(doc, method):
     for old in (doc.get("custom_raw_material_consumption") or []):
         if old.get("lot_no"):
             key = (
+                old.get("article"),
                 old.get("item_code"),
                 old.get("yarn_item"),
                 old.get("part"),
@@ -27,6 +28,7 @@ def update_raw_material_consumption(doc, method):
         fabric_item = pr_item.custom_fabric_item
         part = pr_item.custom_part
         color = pr_item.custom_color
+        article = pr_item.get("custom_article_no")
         if not po_no or not fabric_item:
             continue
         if po_no not in po_yarn_cache:
@@ -37,14 +39,18 @@ def update_raw_material_consumption(doc, method):
                     "parenttype": "Purchase Order",
                     "parentfield": "custom_yarn_detail_po",
                 },
-                fields=["item_code", "yarn_item", "qty", "yarn_qty", "uom", "part", "ratio", "fabric_qty", "color"],
+                fields=["article", "item_code", "yarn_item", "qty", "yarn_qty", "uom", "part", "ratio", "fabric_qty", "color"],
             )
         for yd in po_yarn_cache[po_no]:
             if yd.item_code != fabric_item or yd.part != part or yd.color != color:
                 continue
+            # several articles can share a fabric/part/color: only take this line's article
+            if article and yd.article and yd.article != article:
+                continue
             qty = flt(pr_item.qty)
             yarn_qty = flt(yd.yarn_qty)
             new_rows.append({
+                "article": yd.article or article,
                 "item_code": fabric_item,
                 "yarn_item": yd.yarn_item,
                 "qty": qty,
@@ -64,6 +70,7 @@ def update_raw_material_consumption(doc, method):
     for row in new_rows:
         # --- restore lot_no onto the matching rebuilt row ---
         key = (
+            row.get("article"),
             row.get("item_code"),
             row.get("yarn_item"),
             row.get("part"),
